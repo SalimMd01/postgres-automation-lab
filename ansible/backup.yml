@@ -1,0 +1,47 @@
+---
+- name: Deploy and run PostgreSQL backup scripts
+  hosts: local
+  vars:
+    scripts_dir: "{{ ansible_env.HOME }}/bin"
+    backup_dir: "{{ ansible_env.HOME }}/data/backups"
+    container: pg
+    db_name: labdb
+  tasks:
+    - name: Create script and backup directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ scripts_dir }}"
+        - "{{ backup_dir }}"
+
+    - name: Copy backup scripts
+      ansible.builtin.copy:
+        src: "../scripts/{{ item }}"
+        dest: "{{ scripts_dir }}/{{ item }}"
+        mode: "0755"
+      loop:
+        - backup_postgres.sh
+        - check_backup.sh
+
+    - name: Run backup
+      ansible.builtin.command: "{{ scripts_dir }}/backup_postgres.sh"
+      environment:
+        CONTAINER: "{{ container }}"
+        DB_NAME: "{{ db_name }}"
+        BACKUP_DIR: "{{ backup_dir }}"
+      changed_when: true
+
+    - name: Check newest backup
+      ansible.builtin.command: "{{ scripts_dir }}/check_backup.sh"
+      environment:
+        DB_NAME: "{{ db_name }}"
+        BACKUP_DIR: "{{ backup_dir }}"
+      register: check
+      changed_when: false
+      failed_when: check.rc != 0
+
+    - name: Show check result
+      ansible.builtin.debug:
+        msg: "{{ check.stdout }}"
